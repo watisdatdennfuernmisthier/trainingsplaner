@@ -44,6 +44,7 @@ const MI = {
  gym:`<svg viewBox="0 0 48 48"><rect x="14" y="21.5" width="20" height="5" rx="2" ${MF}/><rect x="9" y="12" width="7" height="24" rx="2" ${MF}/><rect x="32" y="12" width="7" height="24" rx="2" ${MF}/><rect x="3" y="17" width="6" height="14" rx="2" ${MF}/><rect x="39" y="17" width="6" height="14" rx="2" ${MF}/></svg>`,
  cali:`<svg viewBox="0 0 48 48"><rect x="4" y="4.5" width="40" height="4" rx="2" ${MF}/><path d="M16.5 7l2.5 13M31.5 7L29 20M24 24v8M24 32l-4 9M24 32l4 9" ${MK}/><rect x="17" y="19" width="14" height="13" rx="4" ${MF}/><circle cx="24" cy="14.5" r="4.5" ${MF}/></svg>`,
  plan:`<svg viewBox="0 0 48 48"><rect x="10" y="8" width="28" height="34" rx="4" ${MF}/><rect x="18" y="4" width="12" height="8" rx="2.5" ${MF}/><path d="M16.5 23l3.5 3.5 6-7M16.5 33h15" fill="none" stroke="#000" stroke-opacity=".45" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+ ohne:`<svg viewBox="0 0 48 48"><rect x="3" y="39" width="42" height="4" rx="2" ${MF}/><circle cx="9" cy="20" r="4.5" ${MF}/><path d="M15 24l27 10M16 25v13" ${MK}/></svg>`,
  know:`<svg viewBox="0 0 48 48"><path d="M24 5a12 12 0 0 0-7.2 21.6c1.7 1.3 2.7 3 2.7 5V34h9v-2.4c0-2 1-3.7 2.7-5A12 12 0 0 0 24 5z" ${MF}/><rect x="19.5" y="36.5" width="9" height="3.5" rx="1.75" ${MF}/><rect x="21" y="41.5" width="6" height="3" rx="1.5" ${MF}/></svg>`
 };
 const body = (back, c) => fig(back, part => { const g = PART_G[part]; return g && c[g] ? `fill="${col(g)}" opacity="${Math.min(1, .35 + c[g] / 6 * .65)}"` : 'fill="#3a3a3a"'; });
@@ -80,7 +81,16 @@ const uid = () => (n++).toString(36) + Math.random().toString(36).slice(2, 6);
 const findV = (slot, id) => { for (const t in SL[slot].v) { const v = SL[slot].v[t].find(x => x.id === id); if (v) return {t, v}; } return null; };
 const typesOf = slot => Object.keys(TY).filter(t => SL[slot].v[t].length);
 
+const lvl = it => { const l = D.LADDER[it.s], i = l ? l.indexOf(it.v) : -1; return i < 0 ? '' : `Stufe ${i + 1} von ${l.length}`; };
+const isO = k => k === 'ohne' || k === 'ohnek';
+const prefKind = k => isO(k) ? 'ohne' : k;
 function pick(slot, kind) {
+  if (isO(kind)) {
+    // Ohne Geräte: deine zuletzt gewählte Stufe, sonst die Startstufe
+    const lad = D.LADDER[slot], p = st.prefs[slot + '|ohne'];
+    const v = p && lad.includes(p.v) ? p.v : D.LSTART[slot];
+    return {k: uid(), s: slot, t: 'C', v, sets: kind === 'ohnek' ? 2 : 3};
+  }
   const s = SL[slot], key = slot + '|' + kind, p = st.prefs[key];
   let t = kind === 'cali' ? 'C' : (p && p.t) || D.GYMDEF[slot] || 'M';
   if (!s.v[t].length) t = typesOf(slot)[0];
@@ -92,7 +102,7 @@ function pick(slot, kind) {
   }
   return {k: uid(), s: slot, t, v: v.id, sets: 3};
 }
-const remember = (kind, it) => { st.prefs[it.s + '|' + kind] = {t: it.t, v: it.v}; syncPrefs(); };
+const remember = (kind, it) => { st.prefs[it.s + '|' + prefKind(kind)] = {t: it.t, v: it.v}; syncPrefs(); };
 
 // Supersatz: zwei Partner direkt untereinander werden abwechselnd trainiert
 function ssWith(items, i) {
@@ -105,7 +115,7 @@ function newPlan(kind) {
   // Ein Beinplatz, der von Training zu Training wechselt: Hüfte strecken, dann Beine beugen
   const leg = st.prefs.lastLeg === 'huefte' ? 'beine' : 'huefte';
   st.prefs.lastLeg = leg;
-  const slots = (kind === 'cali' ? D.CALI : D.GYM).map(s => s === 'LEG' ? leg : s);
+  const slots = (kind === 'cali' ? D.CALI : kind === 'ohne' ? D.OHNE : kind === 'ohnek' ? D.OHNE_KURZ : D.GYM).map(s => s === 'LEG' ? leg : s);
   st.cur = {id: null, kind, items: slots.map(s => pick(s, kind)), dirty: true};
   st.cur.items.forEach(it => remember(kind, it));
   go('plan');
@@ -156,7 +166,7 @@ $('undo').onclick = () => { if (undoFn) undoFn(); undoFn = null; $('toast').clas
 
 // ---------- Ansichten ----------
 const fmtDate = ts => new Date(ts).toLocaleDateString('de-DE', {weekday: 'short', day: 'numeric', month: 'short'});
-const kindName = k => k === 'cali' ? 'Calisthenics' : 'Gym';
+const kindName = k => k === 'cali' ? 'Calisthenics' : k === 'ohne' ? 'Ohne Geräte' : k === 'ohnek' ? 'Ohne Geräte kurz' : 'Gym';
 function go(v, sel) { st.view = v; if (sel !== undefined) st.sel = sel; render(); window.scrollTo(0, 0); }
 
 function vStart() {
@@ -168,6 +178,7 @@ function vStart() {
   <div class="tiles">
     <button class="t ln" data-new="gym" style="background:var(--Rücken)">${MI.gym}<span>Gym<small>Neuer Plan</small></span></button>
     <button class="t ln" data-new="cali" style="background:var(--Beine)">${MI.cali}<span>Calisthenics<small>Neuer Plan</small></span></button>
+    <button class="t ln" data-go="ohnepick" style="background:var(--Schultern)">${MI.ohne}<span>Ohne Geräte<small>Zuhause mit Stuhl, Tür und Sofa</small></span></button>
   </div>
   <div class="lbl">Gespeichert</div>
   ${saved ? `<div class="tiles">${saved}</div>` : `<div class="empty">Noch keine Pläne gespeichert. Erstell einen neuen Plan und tippe auf Speichern.</div>`}
@@ -188,7 +199,7 @@ function vPlan() {
   const c = coverage(p.items), sets = p.items.reduce((a, i) => a + i.sets, 0);
   const rows = p.items.map((it, i) => {
     const s = SL[it.s], f = findV(it.s, it.v);
-    return `<li class="row" data-k="${it.k}"><button class="ic" data-ex="${it.k}" style="background:${col(s.g)}" aria-label="${esc(f.v.n)} öffnen">${mini(it.s)}<b>${s.g}</b></button><button class="tx" data-ex="${it.k}">${esc(f.v.n)}<small>${TY[f.t]} · <span class="nw">${it.sets} × ${esc(f.v.r)}</span>${ssWith(p.items, i)}</small></button><span class="gr" aria-label="Zum Verschieben ziehen">${IC.grip}</span></li>`;
+    return `<li class="row" data-k="${it.k}"><button class="ic" data-ex="${it.k}" style="background:${col(s.g)}" aria-label="${esc(f.v.n)} öffnen">${mini(it.s)}<b>${s.g}</b></button><button class="tx" data-ex="${it.k}">${esc(f.v.n)}<small>${isO(p.kind) && lvl(it) ? lvl(it) : TY[f.t]} · <span class="nw">${it.sets} × ${esc(f.v.r)}</span>${ssWith(p.items, i)}</small></button><span class="gr" aria-label="Zum Verschieben ziehen">${IC.grip}</span></li>`;
   }).join('');
   return `<div class="top"><button class="back" data-go="start">‹ Start</button><span class="sp"></span>${p.id ? `<button class="lnk" data-delplan="1">Plan löschen</button>` : ''}</div>
   <h1>${p.id ? esc(p.name.split(' · ')[0]) : 'Dein Plan'}</h1>
@@ -229,8 +240,8 @@ function vTrain() {
   const rows = t.items.map((it, i) => {
     const s = SL[it.s], v = findV(it.s, it.v).v, fin = it.ok;
     return `<li class="row trow${fin ? ' fin' : ''}"><button class="ic" data-tex="${it.k}" style="background:${col(s.g)}" aria-label="${esc(v.n)} öffnen">${mini(it.s)}<b>${s.g}</b></button>
-    <div class="tc"><button class="tx" data-tex="${it.k}">${esc(v.n)}<small><span class="nw">${it.sets} × ${esc(v.r)}</span>${ssWith(t.items, i)}</small></button>
-    <div class="tl"><label class="kg"><input data-w="${it.k}" type="text" inputmode="decimal" autocomplete="off" value="${esc(it.w)}" placeholder="–" aria-label="Gewicht für ${esc(v.n)} in Kilogramm"><span>kg</span></label>
+    <div class="tc"><button class="tx" data-tex="${it.k}">${esc(v.n)}<small>${isO(t.kind) && lvl(it) ? `${lvl(it)} · ` : ''}<span class="nw">${it.sets} × ${esc(v.r)}</span>${ssWith(t.items, i)}</small></button>
+    <div class="tl">${isO(t.kind) ? '' : `<label class="kg"><input data-w="${it.k}" type="text" inputmode="decimal" autocomplete="off" value="${esc(it.w)}" placeholder="–" aria-label="Gewicht für ${esc(v.n)} in Kilogramm"><span>kg</span></label>`}
     <button class="ck" data-tick="${it.k}" aria-pressed="${fin}">${fin ? IC.ok + 'Erledigt' : 'Abhaken'}</button></div></div></li>`;
   }).join('');
   return `<div class="top"><button class="back" data-go="start">‹ Start</button></div>
@@ -238,7 +249,7 @@ function vTrain() {
   <p class="sub">${kindName(t.kind)} · seit ${fmtTime(t.ts)} · ${done} von ${all} Übungen</p>
   <div class="prog"><i style="width:${all ? Math.round(done / all * 100) : 0}%"></i></div>
   <ul id="trows">${rows}</ul>
-  <p class="note">Gewicht direkt eintragen, nach der Übung abhaken. Übung antippen für Bild, Tipps und Tauschen, falls ein Gerät besetzt ist.</p>
+  <p class="note">${isO(t.kind) ? 'Nach der Übung abhaken. Übung antippen für Bild, Tipps und eine leichtere oder schwerere Stufe.' : 'Gewicht direkt eintragen, nach der Übung abhaken. Übung antippen für Bild, Tipps und Tauschen, falls ein Gerät besetzt ist.'}</p>
   <div class="bar"><div><button data-cancel="1">Abbrechen</button><button class="pri" data-finish="1">Training beenden</button></div></div>`;
 }
 
@@ -259,27 +270,36 @@ function vEx() {
   <h2>${esc(v.n)}</h2>
   <div class="chips"><span class="chip" style="background:${col(s.g)}">${s.g}</span><span class="chip">${esc(s.n)}</span></div>
   <div class="why">${esc(s.why)}</div>
-  <div class="lbl">Art</div>
+  ${isO(p.kind) ? `<div class="lbl">Stufe · oben leicht, unten schwer</div>
+  <div class="lad">${D.LADDER[it.s].map((id, n) => { const x = findV(it.s, id).v; return `<button data-var="${id}" aria-pressed="${id === it.v}"><b>${n + 1}</b><span>${esc(x.n)}<small>${esc(x.r)}</small></span></button>`; }).join('')}</div>` : `<div class="lbl">Art</div>
   <div class="seg">${Object.keys(TY).map(t => `<button data-type="${t}" aria-pressed="${t === it.t}" ${s.v[t].length && !(p.kind === 'cali' && t !== 'C') ? '' : 'disabled'}>${TY[t]}</button>`).join('')}</div>
-  ${vars.length > 1 ? `<div class="lbl">Austauschen</div><div class="vars">${vars.map(x => `<button data-var="${x.id}" aria-pressed="${x.id === it.v}">${esc(x.n)}<small>${esc(x.r)}</small></button>`).join('')}</div>` : ''}
+  ${vars.length > 1 ? `<div class="lbl">Austauschen</div><div class="vars">${vars.map(x => `<button data-var="${x.id}" aria-pressed="${x.id === it.v}">${esc(x.n)}<small>${esc(x.r)}</small></button>`).join('')}</div>` : ''}`}
   <div class="lbl">So sieht es aus</div>
   ${media}
-  ${tm ? `<div class="lbl">Gewicht</div>
-  <div class="wt"><input id="wt" data-w="${it.k}" type="text" inputmode="decimal" autocomplete="off" value="${esc(it.w)}" placeholder="–" aria-label="Gewicht in Kilogramm"><span>kg</span><small>${lastW(it.v) ? `Letztes Mal ${esc(lastW(it.v))} kg` : 'Noch kein Gewicht eingetragen'}</small></div>
+  ${tm ? `${isO(p.kind) ? '' : `<div class="lbl">Gewicht</div>
+  <div class="wt"><input id="wt" data-w="${it.k}" type="text" inputmode="decimal" autocomplete="off" value="${esc(it.w)}" placeholder="–" aria-label="Gewicht in Kilogramm"><span>kg</span><small>${lastW(it.v) ? `Letztes Mal ${esc(lastW(it.v))} kg` : 'Noch kein Gewicht eingetragen'}</small></div>`}
   <div class="lbl">Sätze × Wiederholungen</div>
   <p class="reps">${it.sets} × ${esc(v.r)}</p>` : `<div class="lbl">Sätze × Wiederholungen</div>
   <div class="step"><button data-sets="-1" aria-label="Weniger Sätze">–</button><output>${it.sets}</output><button data-sets="1" aria-label="Mehr Sätze">+</button><span>× ${esc(v.r)}</span></div>`}
   <div class="lbl">So geht's richtig</div><ul class="dd">${v.d.map(x => `<li>${IC.ok}<span>${esc(x)}</span></li>`).join('')}</ul>
   <div class="lbl">Bitte nicht</div><ul class="dd">${v.x.map(x => `<li>${IC.no}<span>${esc(x)}</span></li>`).join('')}</ul>
-  <p class="note">Unsicher bei der Technik? Nimm die Maschine oder die erste Variante, die sind am leichtesten zu lernen.</p>
+  <p class="note">${isO(p.kind) ? 'Zu schwer oder unsauber? Eine Stufe höher in der Liste nehmen. Obere Wiederholungszahl in allen Sätzen geschafft? Nächstes Mal eine Stufe tiefer.' : 'Unsicher bei der Technik? Nimm die Maschine oder die erste Variante, die sind am leichtesten zu lernen.'}</p>
   ${tm ? `<div class="bar"><div><button data-go="train">Zur Liste</button><button class="pri" data-next="${it.k}">${it.ok ? 'Abgehakt · zurück' : 'Übung abhaken'}</button></div></div>`
   : `<div class="bar"><div><button data-del="${it.k}">Entfernen</button><button class="pri" data-go="plan">Fertig</button></div></div>`}`;
+}
+
+function vOhnePick() {
+  return `<div class="top"><button class="back" data-go="start">‹ Start</button></div><h1>Ohne Geräte</h1>
+  <p class="sub">Ganzkörper mit Stuhl, Tür und Sofa</p>
+  <div class="tiles"><button class="t ln" data-new="ohne" style="background:var(--Schultern)">${MI.ohne}<span>Lang<small>6 Übungen · 3 Sätze · ca. 40 Min.</small></span></button>
+  <button class="t ln" data-new="ohnek" style="background:var(--Arme)">${MI.ohne}<span>Kurz<small>4 Übungen · 2 Sätze · ca. 15 Min.</small></span></button></div>
+  <p class="note">Jede Übung hat Stufen von leicht bis schwer. Die App merkt sich deine Stufe. Schaffst du die obere Wiederholungszahl in allen Sätzen sauber, nimm nächstes Mal die nächste Stufe.</p>`;
 }
 
 function vAdd() {
   const p = st.cur; if (!p) return vStart();
   const used = new Set(p.items.map(i => i.s));
-  const free = Object.keys(SL).filter(s => !used.has(s) && (p.kind !== 'cali' || SL[s].v.C.length));
+  const free = Object.keys(SL).filter(s => !used.has(s) && (isO(p.kind) ? D.LADDER[s] : (p.kind !== 'cali' || SL[s].v.C.length)));
   return `<div class="top"><button class="back" data-go="plan">‹ Plan</button></div><h1>Übung dazu</h1>
   ${free.length ? `<div class="tiles">${free.map(s => `<button class="t ln" data-addslot="${s}" style="background:${col(SL[s].g)}">${mini(s)}<span>${esc(SL[s].n)}<small>${SL[s].g}</small></span></button>`).join('')}</div>`
   : `<div class="empty">Alle Bewegungen sind schon im Plan. Andere Varianten findest du, wenn du eine Übung antippst.</div>`}`;
@@ -293,7 +313,7 @@ function vKnow() {
 
 let sortable = null;
 function render() {
-  const V = {start: vStart, plan: vPlan, ex: vEx, add: vAdd, know: vKnow, train: vTrain, tex: vEx, backup: vBackup};
+  const V = {ohnepick: vOhnePick, start: vStart, plan: vPlan, ex: vEx, add: vAdd, know: vKnow, train: vTrain, tex: vEx, backup: vBackup};
   $('app').innerHTML = (V[st.view] || vStart)();
   if (sortable) { sortable.destroy(); sortable = null; }
   stopPlayer();
@@ -351,7 +371,7 @@ document.addEventListener('click', ev => {
   if (tm && (d.type || d.var)) {
     if (d.type && d.type !== it.t) { it.t = d.type; it.v = SL[it.s].v[d.type][0].id; }
     else if (d.var) it.v = d.var;
-    it.w = lastW(it.v); render(); return;
+    it.w = lastW(it.v); if (isO(L.kind)) remember(L.kind, it); render(); return;
   }
   if (d.type) { if (d.type !== it.t) { it.t = d.type; it.v = SL[it.s].v[d.type][0].id; remember(p.kind, it); touch(); render(); } return; }
   if (d.var) { it.v = d.var; remember(p.kind, it); touch(); render(); return; }
