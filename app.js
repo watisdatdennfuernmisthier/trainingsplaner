@@ -164,7 +164,7 @@ function vStart() {
   const saved = st.plans.map((p, i) => `<button class="t sm" data-open="${esc(p.id)}" style="background:var(--${SC[i % SC.length]})">${MI.plan}<span>${kindName(p.kind)}<small>${fmtDate(p.ts || Date.now())}</small></span></button>`).join('');
   const t = st.tr;
   return `<h1>Training</h1>
-  ${t ? `<div class="tiles"><button class="t ln" data-go="train" style="background:var(--Core)">${MI.gym}<span>Training läuft<small>Seit ${fmtTime(t.ts)} · ${trDone(t)} von ${trSets(t)} Sätzen · weiter</small></span></button></div>` : ''}
+  ${t ? `<div class="tiles"><button class="t ln" data-go="train" style="background:var(--Core)">${MI.gym}<span>Training läuft<small>Seit ${fmtTime(t.ts)} · ${trDone(t)} von ${trSets(t)} Übungen · weiter</small></span></button></div>` : ''}
   <div class="tiles">
     <button class="t ln" data-new="gym" style="background:var(--Rücken)">${MI.gym}<span>Gym<small>Neuer Plan</small></span></button>
     <button class="t ln" data-new="cali" style="background:var(--Beine)">${MI.cali}<span>Calisthenics<small>Neuer Plan</small></span></button>
@@ -201,43 +201,44 @@ function vPlan() {
 
 // ---------- Training ----------
 const lastW = v => (st.prefs['w|' + v] || '');
-const trDone = t => t.items.reduce((a, i) => a + i.done.filter(Boolean).length, 0);
-const trSets = t => t.items.reduce((a, i) => a + i.sets, 0);
+const trDone = t => t.items.filter(i => i.ok).length;
+const trSets = t => t.items.length;
 const plur = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const fmtTime = ts => new Date(ts).toLocaleTimeString('de-DE', {hour: '2-digit', minute: '2-digit'});
 function startTraining() {
   const p = st.cur; if (!p || !p.items.length) return;
   const old = st.tr;
   st.tr = {id: uid(), ts: Date.now(), kind: p.kind, plan: p.id || null,
-    items: p.items.map(i => ({k: uid(), s: i.s, t: i.t, v: i.v, sets: i.sets, done: Array(i.sets).fill(false), w: lastW(i.v)}))};
+    items: p.items.map(i => ({k: uid(), s: i.s, t: i.t, v: i.v, sets: i.sets, ok: false, w: lastW(i.v)}))};
   go('train');
   if (old && trDone(old)) toast('Altes Training verworfen', () => { st.tr = old; render(); });
 }
 function finishTraining() {
   const t = st.tr; if (!t) return;
   const n = trDone(t);
-  if (!n) { st.tr = null; go('start'); toast('Training ohne Sätze beendet, nichts gespeichert'); return; }
+  if (!n) { st.tr = null; go('start'); toast('Keine Übung abgehakt, nichts gespeichert'); return; }
   const log = {id: t.id, ts: t.ts, end: Date.now(), kind: t.kind, plan: t.plan,
-    items: t.items.map(i => ({s: i.s, t: i.t, v: i.v, sets: i.sets, done: i.done.filter(Boolean).length, w: i.w === '' ? null : +String(i.w).replace(',', '.') || null}))};
+    items: t.items.map(i => ({s: i.s, t: i.t, v: i.v, sets: i.sets, done: i.ok ? i.sets : 0, w: i.w === '' ? null : +String(i.w).replace(',', '.') || null}))};
   log.items.forEach(i => { if (i.w != null && i.done) st.prefs['w|' + i.v] = String(i.w).replace('.', ','); });
   st.logs.unshift(log); syncLog(log); syncPrefs();
-  st.tr = null; go('start'); toast(`Training gespeichert · ${plur(n, 'Satz', 'Sätze')}`);
+  st.tr = null; go('start'); toast(`Training gespeichert · ${plur(n, 'Übung', 'Übungen')}`);
 }
 function vTrain() {
   const t = st.tr; if (!t) return vStart();
   const done = trDone(t), all = trSets(t);
   const rows = t.items.map((it, i) => {
-    const s = SL[it.s], v = findV(it.s, it.v).v, fin = it.done.every(Boolean);
+    const s = SL[it.s], v = findV(it.s, it.v).v, fin = it.ok;
     return `<li class="row trow${fin ? ' fin' : ''}"><button class="ic" data-tex="${it.k}" style="background:${col(s.g)}" aria-label="${esc(v.n)} öffnen">${mini(it.s)}<b>${s.g}</b></button>
-    <div class="tc"><button class="tx" data-tex="${it.k}">${esc(v.n)}<small><span class="nw">${it.sets} × ${esc(v.r)}</span>${it.w !== '' ? ` · <span class="nw">${esc(it.w)} kg</span>` : ''}${ssWith(t.items, i)}</small></button>
-    <div class="sets">${it.done.map((d, n) => `<button class="sb" data-tick="${it.k}" data-n="${n}" aria-pressed="${d}" aria-label="Satz ${n + 1}${d ? ' erledigt' : ''}">${d ? IC.ok : n + 1}</button>`).join('')}</div></div></li>`;
+    <div class="tc"><button class="tx" data-tex="${it.k}">${esc(v.n)}<small><span class="nw">${it.sets} × ${esc(v.r)}</span>${ssWith(t.items, i)}</small></button>
+    <div class="tl"><label class="kg"><input data-w="${it.k}" type="text" inputmode="decimal" autocomplete="off" value="${esc(it.w)}" placeholder="–" aria-label="Gewicht für ${esc(v.n)} in Kilogramm"><span>kg</span></label>
+    <button class="ck" data-tick="${it.k}" aria-pressed="${fin}">${fin ? IC.ok + 'Erledigt' : 'Abhaken'}</button></div></div></li>`;
   }).join('');
   return `<div class="top"><button class="back" data-go="start">‹ Start</button></div>
   <h1>Training</h1>
-  <p class="sub">${kindName(t.kind)} · seit ${fmtTime(t.ts)} · ${done} von ${all} Sätzen</p>
+  <p class="sub">${kindName(t.kind)} · seit ${fmtTime(t.ts)} · ${done} von ${all} Übungen</p>
   <div class="prog"><i style="width:${all ? Math.round(done / all * 100) : 0}%"></i></div>
   <ul id="trows">${rows}</ul>
-  <p class="note">Kästchen antippen zum Abhaken. Übung antippen für Bild, Tipps, Gewicht und Tauschen, falls ein Gerät besetzt ist.</p>
+  <p class="note">Gewicht direkt eintragen, nach der Übung abhaken. Übung antippen für Bild, Tipps und Tauschen, falls ein Gerät besetzt ist.</p>
   <div class="bar"><div><button data-cancel="1">Abbrechen</button><button class="pri" data-finish="1">Training beenden</button></div></div>`;
 }
 
@@ -264,14 +265,14 @@ function vEx() {
   <div class="lbl">So sieht es aus</div>
   ${media}
   ${tm ? `<div class="lbl">Gewicht</div>
-  <div class="wt"><input id="wt" type="text" inputmode="decimal" autocomplete="off" value="${esc(it.w)}" placeholder="–" aria-label="Gewicht in Kilogramm"><span>kg</span><small>${lastW(it.v) ? `Letztes Mal ${esc(lastW(it.v))} kg` : 'Noch kein Gewicht eingetragen'}</small></div>
-  <div class="lbl">Sätze · ${esc(v.r)} Wiederholungen</div>
-  <div class="sets big">${it.done.map((d, n) => `<button class="sb" data-tick="${it.k}" data-n="${n}" aria-pressed="${d}" aria-label="Satz ${n + 1}${d ? ' erledigt' : ''}">${d ? IC.ok : n + 1}</button>`).join('')}</div>` : `<div class="lbl">Sätze × Wiederholungen</div>
+  <div class="wt"><input id="wt" data-w="${it.k}" type="text" inputmode="decimal" autocomplete="off" value="${esc(it.w)}" placeholder="–" aria-label="Gewicht in Kilogramm"><span>kg</span><small>${lastW(it.v) ? `Letztes Mal ${esc(lastW(it.v))} kg` : 'Noch kein Gewicht eingetragen'}</small></div>
+  <div class="lbl">Sätze × Wiederholungen</div>
+  <p class="reps">${it.sets} × ${esc(v.r)}</p>` : `<div class="lbl">Sätze × Wiederholungen</div>
   <div class="step"><button data-sets="-1" aria-label="Weniger Sätze">–</button><output>${it.sets}</output><button data-sets="1" aria-label="Mehr Sätze">+</button><span>× ${esc(v.r)}</span></div>`}
   <div class="lbl">So geht's richtig</div><ul class="dd">${v.d.map(x => `<li>${IC.ok}<span>${esc(x)}</span></li>`).join('')}</ul>
   <div class="lbl">Bitte nicht</div><ul class="dd">${v.x.map(x => `<li>${IC.no}<span>${esc(x)}</span></li>`).join('')}</ul>
   <p class="note">Unsicher bei der Technik? Nimm die Maschine oder die erste Variante, die sind am leichtesten zu lernen.</p>
-  ${tm ? `<div class="bar"><div><button data-go="train">Zur Liste</button><button class="pri" data-next="${it.k}">${it.done.every(Boolean) ? 'Übung fertig' : `Satz ${it.done.indexOf(false) + 1} abhaken`}</button></div></div>`
+  ${tm ? `<div class="bar"><div><button data-go="train">Zur Liste</button><button class="pri" data-next="${it.k}">${it.ok ? 'Abgehakt · zurück' : 'Übung abhaken'}</button></div></div>`
   : `<div class="bar"><div><button data-del="${it.k}">Entfernen</button><button class="pri" data-go="plan">Fertig</button></div></div>`}`;
 }
 
@@ -335,12 +336,10 @@ document.addEventListener('click', ev => {
   if (d.finish) return finishTraining();
   if (d.cancel && st.tr) { const old = st.tr; st.tr = null; go('start'); toast('Training abgebrochen', () => { st.tr = old; go('train'); }); return; }
   if (d.tex) return go('tex', d.tex);
-  if (d.tick && st.tr) { const ti = st.tr.items.find(x => x.k === d.tick); if (ti) { ti.done[+d.n] = !ti.done[+d.n]; render(); } return; }
+  if (d.tick && st.tr) { const ti = st.tr.items.find(x => x.k === d.tick); if (ti) { ti.ok = !ti.ok; render(); } return; }
   if (d.next && st.tr) {
     const ti = st.tr.items.find(x => x.k === d.next); if (!ti) return;
-    const n = ti.done.indexOf(false);
-    if (n < 0) return go('train');
-    ti.done[n] = true; render(); return;
+    ti.ok = true; return go('train');
   }
   if (d.export) return exportData();
   if (d.import) return $('imp').click();
@@ -365,8 +364,8 @@ document.addEventListener('click', ev => {
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (st.view === 'ex' || st.view === 'add') go('plan'); else if (st.view === 'tex') go('train'); } });
 document.addEventListener('input', e => {
-  if (e.target.id !== 'wt' || !st.tr) return;
-  const it = st.tr.items.find(x => x.k === st.sel); if (!it) return;
+  const k = e.target.dataset && e.target.dataset.w; if (!k || !st.tr) return;
+  const it = st.tr.items.find(x => x.k === k); if (!it) return;
   it.w = e.target.value.replace(/[^0-9.,]/g, '').slice(0, 6);
   if (e.target.value !== it.w) e.target.value = it.w;
   saveLocal();
@@ -420,7 +419,7 @@ function start(hot) {
   if (st.cur) st.cur.items = st.cur.items.filter(i => SL[i.s] && findV(i.s, i.v));
   st.plans.forEach(pl => pl.items = (pl.items || []).filter(i => SL[i.s] && findV(i.s, i.v)));
   st.tr = L.tr && Array.isArray(L.tr.items) ? L.tr : null;
-  if (st.tr) st.tr.items = st.tr.items.filter(i => SL[i.s] && findV(i.s, i.v));
+  if (st.tr) st.tr.items = st.tr.items.filter(i => SL[i.s] && findV(i.s, i.v)).map(i => (i.ok === undefined && (i.ok = Array.isArray(i.done) && i.done.every(Boolean)), i));
   st.logs = Array.isArray(L.logs) ? L.logs : [];
   const v0 = L.view || 'start';
   st.view = (v0 === 'train' || v0 === 'tex') ? (st.tr ? v0 : 'start') : (v0 === 'backup' || v0 === 'know') ? v0 : st.cur ? v0 : 'start';
