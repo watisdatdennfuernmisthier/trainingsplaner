@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Trainingsplaner</string>
+    <string name="title_activity_main">Trainingsplaner</string>
+    <string name="package_name">app.trainingsplaner.ganzkoerper</string>
+    <string name="custom_url_scheme">app.trainingsplaner.ganzkoerper</string>
+</resources>

@@ -1,0 +1,7 @@
+{
+  "appId": "app.trainingsplaner.ganzkoerper",
+  "appName": "Trainingsplaner",
+  "webDir": "www",
+  "backgroundColor": "#0a0908",
+  "android": { "allowMixedContent": false }
+}
